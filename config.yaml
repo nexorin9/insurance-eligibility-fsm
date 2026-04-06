@@ -1,0 +1,84 @@
+# 医保资格状态机配置
+# Insurance Eligibility FSM Configuration
+
+# 状态转移阈值配置
+thresholds:
+  # REGISTERED → VERIFIED: 默认3天
+  registered_to_verified_days: 3
+  # VERIFIED → PENDING_CONFIRM: 默认1天
+  verified_to_pending_confirm_days: 1
+  # PENDING_CONFIRM → TIMEOUT: 默认2天
+  pending_confirm_to_timeout_days: 2
+  # TIMEOUT → FROZEN: 默认24小时
+  timeout_to_frozen_hours: 24
+  # 冻结预警提前时间（小时）
+  frozen_warning_hours_before: 24
+
+# 告警规则配置
+alerting:
+  # 告警去重时间窗口（小时）
+  deduplication_window_hours: 24
+  # 告警规则
+  rules:
+    - id: timeout_check
+      type: TIMEOUT_CHECK
+      enabled: true
+      level: WARNING
+      params:
+        threshold_days: 3
+    - id: frozen_status
+      type: FROZEN_STATUS
+      enabled: true
+      level: CRITICAL
+      params: {}
+    - id: frozen_warning
+      type: FROZEN_WARNING
+      enabled: true
+      level: WARNING
+      params:
+        timeout_to_frozen_hours: 24
+    - id: pending_too_long
+      type: PENDING_TOO_LONG
+      enabled: true
+      level: WARNING
+      params:
+        threshold_days: 2
+
+# 科室映射表
+departments:
+  内科: IM
+  外科: SG
+  儿科: PED
+  妇产科: OBG
+  神经科: NEURO
+  心内科: CARDIO
+  骨科: ORTHO
+  眼科: OPHTH
+  耳鼻喉科: ENT
+  皮肤科: DERM
+  急诊科: ER
+  麻醉科: ANES
+  放射科: RAD
+  超声科: US
+  检验科: LAB
+
+# 日志配置
+logging:
+  level: info
+  format: json
+  output:
+    console: true
+    file: logs/app.log
+  rotation:
+    max_files: 5
+    max_size_mb: 10
+
+# 服务配置
+server:
+  port: 3000
+  host: 0.0.0.0
+
+# 数据配置
+data:
+  sync_interval_seconds: 60
+  csv_dir: data

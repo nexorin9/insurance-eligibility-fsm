@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>医保资格状态监控大屏</title>
+  <link rel="stylesheet" href="dashboard.css">
+</head>
+<body>
+  <div class="dashboard">
+    <!-- Header -->
+    <header class="header">
+      <h1>🏥 医保资格状态监控大屏</h1>
+      <div class="header-info">
+        <span id="lastUpdate" class="last-update">最后更新: --</span>
+        <span id="refreshIndicator" class="refresh-indicator">⟳ 自动刷新中</span>
+      </div>
+    </header>
+
+    <!-- Stats Cards -->
+    <section class="stats-section">
+      <div class="stats-cards">
+        <div class="stat-card stat-total">
+          <div class="stat-label">在院病人</div>
+          <div class="stat-value" id="totalPatients">--</div>
+        </div>
+        <div class="stat-card stat-verified">
+          <div class="stat-label">已核查</div>
+          <div class="stat-value" id="verifiedCount">--</div>
+        </div>
+        <div class="stat-card stat-pending">
+          <div class="stat-label">待确认</div>
+          <div class="stat-value" id="pendingCount">--</div>
+        </div>
+        <div class="stat-card stat-timeout">
+          <div class="stat-label">已超时</div>
+          <div class="stat-value" id="timeoutCount">--</div>
+        </div>
+        <div class="stat-card stat-frozen">
+          <div class="stat-label">已冻结</div>
+          <div class="stat-value" id="frozenCount">--</div>
+        </div>
+        <div class="stat-card stat-alerts">
+          <div class="stat-label">活跃告警</div>
+          <div class="stat-value" id="totalAlerts">--</div>
+        </div>
+        <div class="stat-card stat-critical">
+          <div class="stat-label">严重告警</div>
+          <div class="stat-value" id="criticalCount">--</div>
+        </div>
+        <div class="stat-card stat-unack">
+          <div class="stat-label">未确认</div>
+          <div class="stat-value" id="unackCount">--</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Main Content -->
+    <main class="main-content">
+      <!-- Patient List Panel -->
+      <section class="panel patient-panel">
+        <div class="panel-header">
+          <h2>病人列表</h2>
+          <div class="panel-controls">
+            <select id="statusFilter" class="filter-select">
+              <option value="">全部状态</option>
+              <option value="REGISTERED">已登记</option>
+              <option value="VERIFIED">已核查</option>
+              <option value="PENDING_CONFIRM">待确认</option>
+              <option value="TIMEOUT">已超时</option>
+              <option value="FROZEN">已冻结</option>
+              <option value="DISCHARGED">已出院</option>
+            </select>
+            <select id="departmentFilter" class="filter-select">
+              <option value="">全部科室</option>
+            </select>
+          </div>
+        </div>
+        <div class="panel-content">
+          <table class="patient-table">
+            <thead>
+              <tr>
+                <th>病人ID</th>
+                <th>姓名</th>
+                <th>科室</th>
+                <th>状态</th>
+                <th>状态持续</th>
+                <th>险种</th>
+              </tr>
+            </thead>
+            <tbody id="patientTableBody">
+              <tr class="loading-row">
+                <td colspan="6">加载中...</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="panel-footer">
+          <span id="patientCountInfo">共 -- 条记录</span>
+        </div>
+      </section>
+
+      <!-- Alerts Panel -->
+      <section class="panel alert-panel">
+        <div class="panel-header">
+          <h2>⚠️ 活跃告警</h2>
+          <div class="panel-controls">
+            <select id="alertLevelFilter" class="filter-select">
+              <option value="">全部级别</option>
+              <option value="CRITICAL">严重</option>
+              <option value="WARNING">警告</option>
+              <option value="INFO">提示</option>
+            </select>
+            <label class="filter-checkbox">
+              <input type="checkbox" id="showUnackOnly">
+              仅显示未确认
+            </label>
+          </div>
+        </div>
+        <div class="panel-content">
+          <div id="alertList" class="alert-list">
+            <div class="loading-placeholder">加载中...</div>
+          </div>
+        </div>
+        <div class="panel-footer">
+          <span id="alertCountInfo">共 -- 条告警</span>
+        </div>
+      </section>
+    </main>
+
+    <!-- Department Stats -->
+    <section class="dept-section">
+      <h2>科室分布</h2>
+      <div id="deptStats" class="dept-grid">
+        <!-- Dynamically populated -->
+      </div>
+    </section>
+  </div>
+
+  <!-- Patient Detail Modal -->
+  <div id="patientModal" class="modal">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h2 id="modalPatientName">病人详情</h2>
+        <button class="modal-close" onclick="closeModal()">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="patient-info-grid">
+          <div class="info-item">
+            <label>病人ID</label>
+            <span id="modalPatientId">--</span>
+          </div>
+          <div class="info-item">
+            <label>姓名</label>
+            <span id="modalName">--</span>
+          </div>
+          <div class="info-item">
+            <label>科室</label>
+            <span id="modalDepartment">--</span>
+          </div>
+          <div class="info-item">
+            <label>险种</label>
+            <span id="modalInsuranceType">--</span>
+          </div>
+          <div class="info-item">
+            <label>入院日期</label>
+            <span id="modalAdmissionDate">--</span>
+          </div>
+          <div class="info-item">
+            <label>当前状态</label>
+            <span id="modalCurrentStatus" class="status-badge">--</span>
+          </div>
+        </div>
+
+        <h3>状态时间线</h3>
+        <div id="timeline" class="timeline">
+          <!-- Dynamically populated -->
+        </div>
+
+        <h3>相关告警</h3>
+        <div id="modalAlerts" class="modal-alerts">
+          <!-- Dynamically populated -->
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="dashboard.js"></script>
+</body>
+</html>

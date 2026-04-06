@@ -1,0 +1,64 @@
+# 医保资格状态机 Docker Compose 配置
+# Insurance Eligibility FSM docker-compose
+
+services:
+  insurance-eligibility-fsm:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: insurance-eligibility-fsm
+    ports:
+      - "3000:3000"
+    environment:
+      - NODE_ENV=production
+      - PYTHON_PATH=python3
+      - DATA_DIR=/app/data
+      - LOG_LEVEL=info
+      - PORT=3000
+      - HOST=0.0.0.0
+      - SYNC_INTERVAL=60
+      - CONFIG_PATH=/app/config.yaml
+      - NOTIFICATION_CHANNELS=console,file,api
+      - DRY_RUN=false
+    volumes:
+      - fsm-data:/app/data
+      - fsm-logs:/app/logs
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:3000/api/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+    networks:
+      - fsm-network
+
+  # 可选：CLI 工具独立容器（用于一次性命令）
+  insurance-eligibility-cli:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: insurance-eligibility-fsm-cli
+    profiles:
+      - cli
+    command: ["node", "dist/index.js", "list"]
+    environment:
+      - PYTHON_PATH=python3
+      - DATA_DIR=/app/data
+      - LOG_LEVEL=info
+      - CONFIG_PATH=/app/config.yaml
+      - DRY_RUN=true
+    volumes:
+      - fsm-data:/app/data
+    networks:
+      - fsm-network
+
+networks:
+  fsm-network:
+    driver: bridge
+
+volumes:
+  fsm-data:
+    driver: local
+  fsm-logs:
+    driver: local

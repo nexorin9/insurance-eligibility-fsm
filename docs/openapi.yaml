@@ -1,0 +1,747 @@
+openapi: 3.0.3
+info:
+  title: 医保资格状态机实时追踪系统 - Dashboard API
+  description: |
+    医保资格状态机实时追踪系统 REST API
+
+    用于查询病人医保资格状态、告警信息和统计摘要。
+
+    ## 认证
+    本 API 不需要认证，适用于内网部署。
+
+    ## 错误处理
+    所有错误响应遵循以下格式：
+    ```json
+    {
+      "error": "错误描述"
+    }
+    ```
+  version: 1.0.0
+  contact:
+    name: 医保资格状态机项目组
+
+servers:
+  - url: http://localhost:3000
+    description: 本地开发服务器
+
+paths:
+  /api/health:
+    get:
+      summary: 健康检查
+      description: 检查 API 服务是否正常运行
+      operationId: getHealth
+      tags:
+        - 系统
+      responses:
+        '200':
+          description: 服务正常
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: ok
+                  timestamp:
+                    type: string
+                    format: date-time
+                    example: "2026-04-07T10:30:00.000Z"
+              example:
+                status: ok
+                timestamp: "2026-04-07T10:30:00.000Z"
+
+  /api/patients:
+    get:
+      summary: 获取病人列表
+      description: 获取病人列表，支持按状态和科室过滤，支持分页
+      operationId: getPatients
+      tags:
+        - 病人
+      parameters:
+        - name: status
+          in: query
+          description: 按病人状态过滤
+          required: false
+          schema:
+            type: string
+            enum:
+              - REGISTERED
+              - VERIFIED
+              - PENDING_CONFIRM
+              - TIMEOUT
+              - FROZEN
+              - DISCHARGED
+        - name: department
+          in: query
+          description: 按科室过滤
+          required: false
+          schema:
+            type: string
+            example: 内分泌科
+        - name: page
+          in: query
+          description: 页码（从1开始）
+          required: false
+          schema:
+            type: integer
+            default: 1
+            minimum: 1
+        - name: pageSize
+          in: query
+          description: 每页条数
+          required: false
+          schema:
+            type: integer
+            default: 50
+            minimum: 1
+            maximum: 100
+      responses:
+        '200':
+          description: 成功获取病人列表
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  patients:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/PatientSummary'
+                  pagination:
+                    $ref: '#/components/schemas/Pagination'
+              example:
+                patients:
+                  - patient_id: P000001
+                    name: 张三
+                    department: 内分泌科
+                    current_status: VERIFIED
+                    days_in_current_state: 2.5
+                    state_entered_at: "2026-04-04T08:00:00.000Z"
+                    insurance_type: 城镇职工基本医疗保险
+                    admission_date: "2026-04-01"
+                  - patient_id: P000002
+                    name: 李四
+                    department: 心内科
+                    current_status: TIMEOUT
+                    days_in_current_state: 4.2
+                    state_entered_at: "2026-04-02T10:00:00.000Z"
+                    insurance_type: 城乡居民基本医疗保险
+                    admission_date: "2026-03-30"
+                pagination:
+                  page: 1
+                  pageSize: 50
+                  total: 50
+                  totalPages: 1
+        '500':
+          description: 服务器内部错误
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /api/patients/{id}:
+    get:
+      summary: 获取病人详情
+      description: 获取单个病人的详细信息，包括状态历史时间线和相关告警
+      operationId: getPatientById
+      tags:
+        - 病人
+      parameters:
+        - name: id
+          in: path
+          description: 病人ID
+          required: true
+          schema:
+            type: string
+            example: P000001
+      responses:
+        '200':
+          description: 成功获取病人详情
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  patient:
+                    $ref: '#/components/schemas/PatientDetail'
+                  timeline:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/TimelineEntry'
+                  alerts:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Alert'
+                  context:
+                    $ref: '#/components/schemas/PatientContext'
+              example:
+                patient:
+                  patient_id: P000001
+                  name: 张三
+                  department: 内分泌科
+                  current_status: VERIFIED
+                  days_in_current_state: 2.5
+                  state_entered_at: "2026-04-04T08:00:00.000Z"
+                  insurance_type: 城镇职工基本医疗保险
+                  admission_date: "2026-04-01"
+                timeline:
+                  - status: REGISTERED
+                    timestamp: "2026-04-01T10:00:00.000Z"
+                    days_in_state: 0
+                    reason: 入院登记
+                  - status: VERIFIED
+                    timestamp: "2026-04-02T09:00:00.000Z"
+                    days_in_state: 1.0
+                    reason: 医保资格核查通过
+                  - status: VERIFIED
+                    timestamp: "2026-04-04T08:00:00.000Z"
+                    days_in_state: 2.5
+                alerts:
+                  - id: alert-001
+                    level: WARNING
+                    message: 医保资格待确认已超过1天
+                    timestamp: "2026-04-05T08:00:00.000Z"
+                    acknowledged: false
+                context:
+                  registered_date: "2026-04-01T10:00:00.000Z"
+                  verified_date: "2026-04-02T09:00:00.000Z"
+                  pending_confirm_date: null
+                  timeout_date: null
+                  frozen_date: null
+                  discharged_date: null
+                  last_check_date: "2026-04-02T09:00:00.000Z"
+        '404':
+          description: 病人不存在
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: 服务器内部错误
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /api/alerts:
+    get:
+      summary: 获取告警列表
+      description: 获取所有告警，支持按级别、科室、病人ID和已确认状态过滤
+      operationId: getAlerts
+      tags:
+        - 告警
+      parameters:
+        - name: level
+          in: query
+          description: 按告警级别过滤
+          required: false
+          schema:
+            type: string
+            enum:
+              - INFO
+              - WARNING
+              - CRITICAL
+        - name: department
+          in: query
+          description: 按科室过滤
+          required: false
+          schema:
+            type: string
+            example: 内分泌科
+        - name: patient_id
+          in: query
+          description: 按病人ID过滤
+          required: false
+          schema:
+            type: string
+            example: P000001
+        - name: acknowledged
+          in: query
+          description: 按已确认状态过滤
+          required: false
+          schema:
+            type: boolean
+            example: false
+      responses:
+        '200':
+          description: 成功获取告警列表
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  alerts:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Alert'
+                  total:
+                    type: integer
+                    description: 告警总数
+              example:
+                alerts:
+                  - id: alert-001
+                    patient_id: P000001
+                    patient_name: 张三
+                    department: 内分泌科
+                    level: WARNING
+                    rule_type: PENDING_TOO_LONG
+                    message: 医保资格待确认已超过1天
+                    timestamp: "2026-04-05T08:00:00.000Z"
+                    acknowledged: false
+                    acknowledged_by: null
+                    acknowledged_at: null
+                  - id: alert-002
+                    patient_id: P000002
+                    patient_name: 李四
+                    department: 心内科
+                    level: CRITICAL
+                    rule_type: FROZEN_STATUS
+                    message: 医保资格已冻结
+                    timestamp: "2026-04-06T10:00:00.000Z"
+                    acknowledged: true
+                    acknowledged_by: 护士长王五
+                    acknowledged_at: "2026-04-06T11:30:00.000Z"
+                total: 2
+        '500':
+          description: 服务器内部错误
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /api/alerts/{id}/acknowledge:
+    post:
+      summary: 确认告警
+      description: 确认一条告警，可选提供确认人姓名
+      operationId: acknowledgeAlert
+      tags:
+        - 告警
+      parameters:
+        - name: id
+          in: path
+          description: 告警ID
+          required: true
+          schema:
+            type: string
+            example: alert-001
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                acknowledged_by:
+                  type: string
+                  description: 确认人姓名
+                  example: 护士长王五
+              example:
+                acknowledged_by: 护士长王五
+      responses:
+        '200':
+          description: 告警确认成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  message:
+                    type: string
+              example:
+                success: true
+                message: Alert acknowledged
+        '404':
+          description: 告警不存在
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: 服务器内部错误
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /api/stats:
+    get:
+      summary: 获取统计摘要
+      description: 获取系统统计摘要，包括各状态病人数、告警数等
+      operationId: getStats
+      tags:
+        - 统计
+      responses:
+        '200':
+          description: 成功获取统计摘要
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  by_status:
+                    type: object
+                    additionalProperties:
+                      type: integer
+                    description: 各状态病人数量
+                    example:
+                      REGISTERED: 5
+                      VERIFIED: 28
+                      PENDING_CONFIRM: 7
+                      TIMEOUT: 4
+                      FROZEN: 11
+                      DISCHARGED: 0
+                  by_department:
+                    type: object
+                    additionalProperties:
+                      type: integer
+                    description: 各科室病人数量
+                    example:
+                      内分泌科: 12
+                      心内科: 8
+                      神经内科: 6
+                      呼吸内科: 5
+                  by_level:
+                    type: object
+                    additionalProperties:
+                      type: integer
+                    description: 各级别告警数量
+                    example:
+                      INFO: 3
+                      WARNING: 7
+                      CRITICAL: 2
+                  totals:
+                    type: object
+                    properties:
+                      patients:
+                        type: integer
+                        description: 病人总数
+                      alerts:
+                        type: integer
+                        description: 告警总数
+                      acknowledged:
+                        type: integer
+                        description: 已确认告警数
+                      unacknowledged:
+                        type: integer
+                        description: 未确认告警数
+                    example:
+                      patients: 55
+                      alerts: 12
+                      acknowledged: 3
+                      unacknowledged: 9
+              example:
+                by_status:
+                  REGISTERED: 5
+                  VERIFIED: 28
+                  PENDING_CONFIRM: 7
+                  TIMEOUT: 4
+                  FROZEN: 11
+                  DISCHARGED: 0
+                by_department:
+                  内分泌科: 12
+                  心内科: 8
+                  神经内科: 6
+                  呼吸内科: 5
+                  消化内科: 4
+                by_level:
+                  INFO: 3
+                  WARNING: 7
+                  CRITICAL: 2
+                totals:
+                  patients: 55
+                  alerts: 12
+                  acknowledged: 3
+                  unacknowledged: 9
+        '500':
+          description: 服务器内部错误
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /api/statuses:
+    get:
+      summary: 获取状态列表
+      description: 获取所有可能的病人状态及其中文标签
+      operationId: getStatuses
+      tags:
+        - 病人
+      responses:
+        '200':
+          description: 成功获取状态列表
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  statuses:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        value:
+                          type: string
+                          description: 状态值
+                          example: VERIFIED
+                        label:
+                          type: string
+                          description: 中文标签
+                          example: 已核查
+              example:
+                statuses:
+                  - value: REGISTERED
+                    label: 已登记
+                  - value: VERIFIED
+                    label: 已核查
+                  - value: PENDING_CONFIRM
+                    label: 待确认
+                  - value: TIMEOUT
+                    label: 已超时
+                  - value: FROZEN
+                    label: 已冻结
+                  - value: DISCHARGED
+                    label: 已出院
+
+components:
+  schemas:
+    Error:
+      type: object
+      properties:
+        error:
+          type: string
+          description: 错误描述
+      example:
+        error: Patient not found
+
+    PatientSummary:
+      type: object
+      required:
+        - patient_id
+        - name
+        - department
+        - current_status
+        - days_in_current_state
+        - state_entered_at
+        - insurance_type
+        - admission_date
+      properties:
+        patient_id:
+          type: string
+          description: 病人ID
+          example: P000001
+        name:
+          type: string
+          description: 病人姓名
+          example: 张三
+        department:
+          type: string
+          description: 科室
+          example: 内分泌科
+        current_status:
+          type: string
+          enum:
+            - REGISTERED
+            - VERIFIED
+            - PENDING_CONFIRM
+            - TIMEOUT
+            - FROZEN
+            - DISCHARGED
+          description: 当前状态
+        days_in_current_state:
+          type: number
+          description: 进入当前状态的天数
+          example: 2.5
+        state_entered_at:
+          type: string
+          format: date-time
+          description: 进入当前状态的时间
+        insurance_type:
+          type: string
+          description: 医保类型
+          example: 城镇职工基本医疗保险
+        admission_date:
+          type: string
+          description: 入院日期
+          example: "2026-04-01"
+
+    PatientDetail:
+      allOf:
+        - $ref: '#/components/schemas/PatientSummary'
+        - type: object
+          properties:
+            state_entered_at:
+              type: string
+              format: date-time
+
+    TimelineEntry:
+      type: object
+      required:
+        - status
+        - timestamp
+        - days_in_state
+      properties:
+        status:
+          type: string
+          enum:
+            - REGISTERED
+            - VERIFIED
+            - PENDING_CONFIRM
+            - TIMEOUT
+            - FROZEN
+            - DISCHARGED
+          description: 状态
+        timestamp:
+          type: string
+          format: date-time
+          description: 时间戳
+        days_in_state:
+          type: number
+          description: 在该状态的天数
+        reason:
+          type: string
+          description: 状态变更原因
+          example: 医保资格核查通过
+
+    PatientContext:
+      type: object
+      description: 病人在各状态的日期时间
+      properties:
+        registered_date:
+          type: string
+          format: date-time
+          nullable: true
+          description: 登记日期
+        verified_date:
+          type: string
+          format: date-time
+          nullable: true
+          description: 核查日期
+        pending_confirm_date:
+          type: string
+          format: date-time
+          nullable: true
+          description: 待确认日期
+        timeout_date:
+          type: string
+          format: date-time
+          nullable: true
+          description: 超时日期
+        frozen_date:
+          type: string
+          format: date-time
+          nullable: true
+          description: 冻结日期
+        discharged_date:
+          type: string
+          format: date-time
+          nullable: true
+          description: 出院日期
+        last_check_date:
+          type: string
+          format: date-time
+          nullable: true
+          description: 最后核查日期
+
+    Alert:
+      type: object
+      required:
+        - id
+        - patient_id
+        - patient_name
+        - department
+        - level
+        - rule_type
+        - message
+        - timestamp
+        - acknowledged
+      properties:
+        id:
+          type: string
+          description: 告警ID
+          example: alert-001
+        patient_id:
+          type: string
+          description: 病人ID
+          example: P000001
+        patient_name:
+          type: string
+          description: 病人姓名
+          example: 张三
+        department:
+          type: string
+          description: 科室
+          example: 内分泌科
+        level:
+          type: string
+          enum:
+            - INFO
+            - WARNING
+            - CRITICAL
+          description: 告警级别
+        rule_type:
+          type: string
+          enum:
+            - TIMEOUT_CHECK
+            - FROZEN_STATUS
+            - FROZEN_WARNING
+            - PENDING_TOO_LONG
+            - DUPLICATE_ALERT
+          description: 告警规则类型
+        message:
+          type: string
+          description: 告警消息
+          example: 医保资格待确认已超过1天
+        timestamp:
+          type: string
+          format: date-time
+          description: 告警发生时间
+        acknowledged:
+          type: boolean
+          description: 是否已确认
+        acknowledged_by:
+          type: string
+          nullable: true
+          description: 确认人
+        acknowledged_at:
+          type: string
+          format: date-time
+          nullable: true
+          description: 确认时间
+
+    Pagination:
+      type: object
+      required:
+        - page
+        - pageSize
+        - total
+        - totalPages
+      properties:
+        page:
+          type: integer
+          description: 当前页码
+          example: 1
+        pageSize:
+          type: integer
+          description: 每页条数
+          example: 50
+        total:
+          type: integer
+          description: 总条数
+          example: 100
+        totalPages:
+          type: integer
+          description: 总页数
+          example: 2
+
+  tags:
+    - name: 系统
+      description: 系统相关接口
+    - name: 病人
+      description: 病人信息查询
+    - name: 告警
+      description: 告警管理
+    - name: 统计
+      description: 统计摘要
